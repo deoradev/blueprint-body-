@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLUEPRINT BODY — Admin</title>
+<link rel="icon" href="assets/logo.webp">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--void:#07080A;--lime:#C6FF3D;--cyan:#29D3FF;--ink:#EAF2EE;--grey:#9AA7AD}
+*{margin:0;box-sizing:border-box}body{background:var(--void);color:var(--ink);font-family:Inter,system-ui,sans-serif;padding:22px 16px 60px}
+.wrap{max-width:980px;margin:0 auto}h1{font-family:"Space Grotesk";font-size:30px}h1 span{color:var(--lime)}
+.muted{color:var(--grey);line-height:1.6;font-size:14px}
+.gate{max-width:420px;margin:14vh auto;text-align:center;background:rgba(255,255,255,.05);border:1px solid rgba(198,255,61,.25);border-radius:26px;padding:36px 26px}
+.gate img{width:96px;height:96px;border-radius:50%;object-fit:cover;box-shadow:0 0 34px rgba(198,255,61,.45)}
+input,select{width:100%;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);color:var(--ink);font-size:16px;margin-top:14px;outline:none}
+.btn{background:var(--lime);color:#0A0F05;border:none;padding:13px 22px;border-radius:999px;font-weight:800;cursor:pointer;font-size:14.5px}
+.btn.ghost{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid rgba(255,255,255,.16)}
+.btn.red{background:#FF5C5C;color:#1A0505}.btn.cyan{background:var(--cyan);color:#04141B}
+.btn:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0}
+.stat{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:16px;text-align:center}
+.stat b{display:block;font-size:26px;color:var(--lime);font-family:"Space Grotesk"}
+.order{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:18px;margin-bottom:14px}
+.order h3{font-size:17px}.order .meta{color:var(--grey);font-size:13.5px;line-height:1.8;word-break:break-word}
+.pill{display:inline-block;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.07em}
+.PENDING{background:#FFD23D;color:#1A1405}.DELIVERED{background:var(--lime);color:#0A0F05}.REJECTED{background:#FF5C5C;color:#1A0505}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+a{color:var(--cyan)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="gate" id="gate">
+    <img src="assets/logo.webp" alt="Blueprint Body">
+    <h1 style="margin-top:16px">BLUEPRINT <span>BODY</span></h1>
+    <p class="muted">Admin dashboard — order approvals &amp; PDF delivery.</p>
+    <input id="pw" type="password" placeholder="Admin password" autocomplete="current-password">
+    <button class="btn" style="width:100%;margin-top:14px" onclick="unlock()">Unlock</button>
+    <p class="muted" style="margin-top:14px;font-size:12px">Password set by owner. Demo-grade client-side gate. Real security needs the backend (see README).</p>
+  </div>
+
+  <div id="dash" style="display:none">
+    <h1>Order <span>Approvals</span></h1>
+    <p class="muted">Verify the ₹99 UPI payment in your bank/UPI app against the buyer's UTR, then Approve. Approving opens a ready-to-send delivery email to the buyer with the PDF link — attach/send from blueprintbodyhq@gmail.com. Orders live in this browser's storage (see README for the real backend step).</p>
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b>Total orders</div>
+      <div class="stat"><b id="sPending">0</b>Pending</div>
+      <div class="stat"><b id="sDelivered">0</b>Delivered</div>
+      <div class="stat"><b id="sRevenue">₹0</b>Approved revenue</div>
+    </div>
+    <div class="bar">
+      <button class="btn ghost" onclick="render()">↻ Refresh</button>
+      <button class="btn ghost" onclick="exportJSON()">Export JSON</button>
+      <button class="btn ghost" onclick="exportCSV()">Export CSV</button>
+      <label class="btn ghost" style="cursor:pointer">Import orders JSON<input type="file" accept=".json" style="display:none" onchange="importJSON(this)"></label>
+      <a class="btn ghost" href="index.html" style="text-decoration:none">← Store</a>
+    </div>
+    <div id="orders"></div>
+  </div>
+</div>
+<script>
+/* Owner-set password, stored only as SHA-256 hash. Client-side gate — not real security. */
+const ADMIN_PASSWORD_HASH="57ad5438db1333a478e75f3928e8a6281b992d8186ea167db22e3d9a7a6b9820";
+const PDF_BASE = "pdfs/"; /* delivery link = site URL + pdfs/<id>.pdf once deployed */
+async function unlock(){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(document.getElementById('pw').value));
+  const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  if(hex===ADMIN_PASSWORD_HASH){
+    sessionStorage.setItem('bb_admin','1');
+    document.getElementById('gate').style.display='none';
+    document.getElementById('dash').style.display='block';render();
+  } else alert('Wrong password.');
+}
+if(sessionStorage.getItem('bb_admin')==='1'){document.getElementById('gate').style.display='none';
+  document.getElementById('dash').style.display='block'}
+function load(){return JSON.parse(localStorage.getItem('bb_orders')||'[]')}
+function save(o){localStorage.setItem('bb_orders',JSON.stringify(o))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+  const orders=load().slice().reverse();
+  sTotal.textContent=orders.length;
+  sPending.textContent=orders.filter(o=>o.status==='PENDING').length;
+  sDelivered.textContent=orders.filter(o=>o.status==='DELIVERED').length;
+  sRevenue.textContent='₹'+orders.filter(o=>o.status==='DELIVERED').reduce((a,o)=>a+(o.amount||99),0);
+  document.getElementById('orders').innerHTML = orders.length? orders.map(o=>`
+    <div class="order">
+      <h3>${esc(o.productName)} <span class="pill ${o.status}">${o.status}</span></h3>
+      <div class="meta">Order <b>${esc(o.id)}</b> · ₹${o.amount} · ${new Date(o.createdAt).toLocaleString('en-IN')}<br>
+      Buyer: ${esc(o.name)} · <a href="mailto:${esc(o.email)}">${esc(o.email)}</a> · ${esc(o.phone)}<br>
+      UTR / Transaction ID: <b style="color:var(--lime)">${esc(o.utr)}</b></div>
+      <div class="actions">
+        <button class="btn" ${o.status!=='PENDING'?'disabled':''} onclick="approve('${o.id}')">✓ Approve &amp; Email PDF</button>
+        <button class="btn cyan" onclick="emailDraft('${o.id}')">✉ Delivery email draft</button>
+        <a class="btn ghost" style="text-decoration:none" href="${PDF_BASE}${o.product}.pdf" target="_blank">View PDF</a>
+        <button class="btn red" ${o.status!=='PENDING'?'disabled':''} onclick="setStatus('${o.id}','REJECTED')">Reject</button>
+        <button class="btn ghost" onclick="removeOrder('${o.id}')">Delete</button>
+      </div>
+    </div>`).join('')
+  : '<p class="muted">No orders yet in this browser. Orders appear here when buyers submit on this device/browser — for orders from buyers\' phones you need the backend in README.md, or import an orders JSON.</p>';
+}
+function find(id){return load().find(o=>o.id===id)}
+function setStatus(id,status){const o=load();const t=o.find(x=>x.id===id);if(t){t.status=status;t.updatedAt=new Date().toISOString();save(o);render()}}
+function removeOrder(id){if(confirm('Delete this order record?')){save(load().filter(o=>o.id!==id));render()}}
+function deliveryLink(o){return new URL(PDF_BASE+o.product+'.pdf',location.href).href}
+function emailDraft(id){const o=find(id);if(!o)return;
+  const subject=encodeURIComponent(`Your Blueprint Body PDF: ${o.productName} 🧬`);
+  const body=encodeURIComponent(
+`Hi ${o.name},
+
+Payment approved — welcome to Blueprint Body!
+
+Your blueprint: ${o.productName}
+Download your PDF here: ${deliveryLink(o)}
+Order ID: ${o.id}
+
+Open the blueprint. Day 1 starts now.
+— DEVA, Blueprint Body
+The science inside your body, animated.
+youtube.com/@blueprintbodyhq`);
+  location.href=`mailto:${o.email}?subject=${subject}&body=${body}`;}
+function approve(id){const o=find(id);if(!o)return;
+  if(!confirm(`Confirm ₹99 received (UTR ${o.utr})? This marks the order DELIVERED and opens the delivery email to ${o.email}.`))return;
+  setStatus(id,'DELIVERED');emailDraft(id);}
+function download(name,text,type){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportJSON(){download('blueprint-orders.json',JSON.stringify(load(),null,2),'application/json')}
+function exportCSV(){const rows=[['id','product','amount','name','email','phone','utr','status','createdAt'],
+  ...load().map(o=>[o.id,o.productName,o.amount,o.name,o.email,o.phone,o.utr,o.status,o.createdAt])];
+  download('blueprint-orders.csv',rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv')}
+function importJSON(input){const f=input.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const incoming=JSON.parse(r.result);const cur=load();
+    const ids=new Set(cur.map(o=>o.id));let added=0;
+    incoming.forEach(o=>{if(o&&o.id&&!ids.has(o.id)){cur.push(o);added++}});
+    save(cur);render();alert(`Imported ${added} new order(s).`)}catch(e){alert('Invalid JSON file.')}};
+  r.readAsText(f)}
+render();
+</script>
+</body>
+</html>
