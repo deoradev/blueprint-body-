@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /backend/
+Sitemap: https://deoradev.github.io/blueprint-body-/sitemap.xml
